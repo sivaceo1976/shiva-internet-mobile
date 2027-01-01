@@ -1,11 +1,15 @@
 import { API_ENDPOINTS } from '../constants/config';
 import {
+  BulletinItem,
+  BulletinsApiResponse,
   PrintColorMode,
   PrintDropApiResponse,
   PrintSideMode,
   SelectedPrintFile,
   ServiceItem,
   ServicesApiResponse,
+  ShopApiResponse,
+  ShopSettings,
   TrackedApplication,
   TrackOrderApiResponse,
 } from '../types/api';
@@ -37,6 +41,44 @@ export async function fetchServices(signal?: AbortSignal): Promise<ServiceItem[]
   return data.services
     .filter((service) => service.is_active !== false)
     .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
+}
+
+export async function fetchShopSettings(signal?: AbortSignal): Promise<ShopSettings> {
+  const response = await fetch(`${API_ENDPOINTS.shop}?t=${Date.now()}`, {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+    signal,
+  });
+
+  if (!response.ok) {
+    throw new Error(`Failed to fetch shop settings (HTTP ${response.status}).`);
+  }
+
+  const data = await readJsonSafe<ShopApiResponse>(response);
+  if (!data?.settings) {
+    throw new Error('Unexpected shop settings response from server.');
+  }
+
+  return data.settings;
+}
+
+export async function fetchBulletins(signal?: AbortSignal): Promise<BulletinItem[]> {
+  const response = await fetch(API_ENDPOINTS.bulletins, {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+    signal,
+  });
+
+  if (!response.ok) {
+    throw new Error(`Failed to fetch bulletins (HTTP ${response.status}).`);
+  }
+
+  const data = await readJsonSafe<BulletinsApiResponse>(response);
+  if (!data || !Array.isArray(data.bulletins)) {
+    throw new Error('Unexpected bulletins response from server.');
+  }
+
+  return data.bulletins.filter((item) => item.is_active !== false);
 }
 
 export function buildPrintNote(options: {

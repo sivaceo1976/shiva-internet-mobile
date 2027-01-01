@@ -29,6 +29,42 @@ export interface ServicesApiResponse {
   services: ServiceItem[];
 }
 
+export interface ShopSettings {
+  id?: number;
+  shop_name: string;
+  tagline?: string;
+  description?: string;
+  address?: string;
+  landmark?: string;
+  city_state?: string;
+  phone: string;
+  whatsapp: string;
+  email?: string;
+  working_hours?: string;
+  upi_id?: string;
+  upi_payee_name?: string;
+  upi_qr_url?: string;
+  convenience_fee?: number;
+}
+
+export interface ShopApiResponse {
+  settings: ShopSettings;
+}
+
+export interface BulletinItem {
+  id: string;
+  title: string;
+  message: string;
+  category: string;
+  link_url?: string;
+  is_pinned?: boolean;
+  is_active?: boolean;
+}
+
+export interface BulletinsApiResponse {
+  bulletins: BulletinItem[];
+}
+
 export interface CachedServicesPayload {
   services: ServiceItem[];
   fetchedAt: number;

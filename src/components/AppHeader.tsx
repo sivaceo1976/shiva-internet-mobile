@@ -1,6 +1,8 @@
 import React from 'react';
 import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useIsFocused } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Radius, Spacing } from '../constants/theme';
 import { useLanguage } from '../i18n/LanguageContext';
@@ -20,10 +22,12 @@ const MODE_LABELS: Record<LanguageMode, string> = {
 
 export function AppHeader({ title, subtitle, showBrand = false }: AppHeaderProps) {
   const insets = useSafeAreaInsets();
+  const isFocused = useIsFocused();
   const { mode, cycleMode } = useLanguage();
 
   return (
     <View style={[styles.container, { paddingTop: Math.max(insets.top, Spacing.md) + Spacing.sm }]}>
+      {isFocused && <StatusBar style="light" />}
       <View style={styles.row}>
         <View style={styles.left}>
           {showBrand && (

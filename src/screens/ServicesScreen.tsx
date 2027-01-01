@@ -3,40 +3,104 @@ import {
   ActivityIndicator,
   FlatList,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
-import { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
-import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { AppHeader } from '../components/AppHeader';
 import { ServiceDetailModal } from '../components/ServiceDetailModal';
 import { SERVICES_CACHE_FRESH_MS } from '../constants/config';
 import { Colors, Radius, Shadow, Spacing } from '../constants/theme';
 import { useLanguage } from '../i18n/LanguageContext';
-import { RootTabParamList } from '../navigation/types';
 import { fetchServices } from '../services/api';
 import { loadCachedServices, saveCachedServices } from '../services/storage';
 import { ServiceItem } from '../types/api';
 import {
-  buildShortCategoryLabel,
   formatInr,
   formatShortTime,
-  openPhoneCall,
+  splitBilingualLabel,
 } from '../utils/format';
 
-type NavProp = BottomTabNavigationProp<RootTabParamList, 'Services'>;
+interface CategoryGroup {
+  rawName: string;
+  count: number;
+  icon: keyof typeof Ionicons.glyphMap;
+  accentBg: string;
+  accentColor: string;
+  accentBorder: string;
+}
+
+const CATEGORY_THEMES: Array<{
+  bg: string;
+  color: string;
+  border: string;
+}> = [
+  { bg: Colors.orangeLight, color: Colors.orange, border: Colors.orangeBorder },
+  { bg: Colors.primaryLight, color: Colors.indigoText, border: Colors.primaryBorder },
+  { bg: Colors.successBg, color: Colors.emerald, border: Colors.successBorder },
+  { bg: Colors.infoBg, color: Colors.blue, border: Colors.infoBorder },
+  { bg: Colors.warningBg, color: Colors.warningDark, border: Colors.warningBorder },
+  { bg: Colors.roseBg, color: Colors.roseText, border: Colors.roseBorder },
+];
+
+function getCategoryIcon(category: string): keyof typeof Ionicons.glyphMap {
+  const key = category.toLowerCase();
+  if (key.includes('revenue') || key.includes('certif') || key.includes('sevai')) {
+    return 'document-text-outline';
+  }
+  if (
+    key.includes('identity') ||
+    key.includes('card') ||
+    key.includes('pan') ||
+    key.includes('ration') ||
+    key.includes('aadhaar')
+  ) {
+    return 'card-outline';
+  }
+  if (key.includes('passport') || key.includes('travel') || key.includes('visa')) {
+    return 'airplane-outline';
+  }
+  if (
+    key.includes('exam') ||
+    key.includes('scholar') ||
+    key.includes('educat') ||
+    key.includes('student')
+  ) {
+    return 'school-outline';
+  }
+  if (
+    key.includes('bill') ||
+    key.includes('utility') ||
+    key.includes('tax') ||
+    key.includes('payment')
+  ) {
+    return 'receipt-outline';
+  }
+  if (key.includes('health') || key.includes('insur') || key.includes('welfare')) {
+    return 'shield-checkmark-outline';
+  }
+  if (
+    key.includes('business') ||
+    key.includes('license') ||
+    key.includes('msme') ||
+    key.includes('regis')
+  ) {
+    return 'briefcase-outline';
+  }
+  if (key.includes('epfo') || key.includes('pf')) {
+    return 'wallet-outline';
+  }
+  return 'folder-open-outline';
+}
 
 export function ServicesScreen() {
-  const navigation = useNavigation<NavProp>();
   const { t, ta, en, mode } = useLanguage();
 
   const [services, setServices] = useState<ServiceItem[]>([]);
-  const [selectedCategory, setSelectedCategory] = useState<string>('__ALL__');
+  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [loadingInitial, setLoadingInitial] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -57,8 +121,7 @@ export function ServicesScreen() {
       setLastUpdated(Date.now());
       void saveCachedServices(fresh);
     } catch (err) {
-      const msg =
-        err instanceof Error ? err.message : 'Unable to reach server.';
+      const msg = err instanceof Error ? err.message : 'Unable to reach server.';
       setServices((prev) => {
         if (prev.length > 0) {
           setIsOfflineCached(true);
@@ -101,96 +164,65 @@ export function ServicesScreen() {
     };
   }, [loadFromNetwork]);
 
-  const categories = useMemo(() => {
-    const seen = new Set<string>();
-    const list: string[] = [];
-    services.forEach((s) => {
-      const cat = s.category?.trim();
-      if (cat && !seen.has(cat)) {
-        seen.add(cat);
-        list.push(cat);
+  const trimmedQuery = searchQuery.trim().toLowerCase();
+  const isSearching = trimmedQuery.length > 0;
+  const showingServices = isSearching || selectedCategory !== null;
+
+  const categoryGroups = useMemo<CategoryGroup[]>(() => {
+    const counts = new Map<string, number>();
+    const order: string[] = [];
+
+    services.forEach((service) => {
+      const raw = service.category?.trim() || 'General';
+      if (!counts.has(raw)) {
+        counts.set(raw, 0);
+        order.push(raw);
       }
+      counts.set(raw, (counts.get(raw) ?? 0) + 1);
     });
-    return list;
+
+    return order.map((rawName, idx) => {
+      const theme = CATEGORY_THEMES[idx % CATEGORY_THEMES.length];
+      return {
+        rawName,
+        count: counts.get(rawName) ?? 0,
+        icon: getCategoryIcon(rawName),
+        accentBg: theme.bg,
+        accentColor: theme.color,
+        accentBorder: theme.border,
+      };
+    });
   }, [services]);
 
   const filteredServices = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return services.filter((service) => {
-      if (selectedCategory !== '__ALL__' && service.category !== selectedCategory) {
-        return false;
-      }
-      if (!q) return true;
-      return (
-        service.title.toLowerCase().includes(q) ||
-        service.category.toLowerCase().includes(q) ||
-        (service.short_description || '').toLowerCase().includes(q) ||
-        (service.description || '').toLowerCase().includes(q) ||
-        (service.slug || '').toLowerCase().includes(q)
+    if (isSearching) {
+      // Search immediately across ALL categories.
+      return services.filter(
+        (service) =>
+          service.title.toLowerCase().includes(trimmedQuery) ||
+          service.category.toLowerCase().includes(trimmedQuery) ||
+          (service.short_description || '').toLowerCase().includes(trimmedQuery) ||
+          (service.description || '').toLowerCase().includes(trimmedQuery) ||
+          (service.slug || '').toLowerCase().includes(trimmedQuery),
       );
-    });
-  }, [services, selectedCategory, searchQuery]);
+    }
 
-  const renderHeader = () => (
+    if (selectedCategory !== null) {
+      return services.filter(
+        (service) => (service.category?.trim() || 'General') === selectedCategory,
+      );
+    }
+
+    return [];
+  }, [services, isSearching, trimmedQuery, selectedCategory]);
+
+  const selectedCategoryPair = selectedCategory
+    ? splitBilingualLabel(selectedCategory)
+    : null;
+
+  const renderSharedHeader = () => (
     <View style={styles.listHeader}>
-      {/* Quick Action Cards */}
-      <View style={styles.quickActionsRow}>
-        <TouchableOpacity
-          style={[styles.quickActionCard, styles.quickActionPrint]}
-          activeOpacity={0.85}
-          onPress={() => navigation.navigate('QuickPrint')}
-        >
-          <View style={[styles.quickActionIcon, { backgroundColor: Colors.primary }]}>
-            <Ionicons name="print-outline" size={20} color="#FFFFFF" />
-          </View>
-          <Text style={styles.quickActionTitle} numberOfLines={1}>
-            {mode === 'en' ? en('quickActionPrint') : ta('quickActionPrint')}
-          </Text>
-          {mode === 'both' && (
-            <Text style={styles.quickActionSub} numberOfLines={1}>
-              {en('quickActionPrint')}
-            </Text>
-          )}
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[styles.quickActionCard, styles.quickActionTrack]}
-          activeOpacity={0.85}
-          onPress={() => navigation.navigate('Track')}
-        >
-          <View style={[styles.quickActionIcon, { backgroundColor: Colors.success }]}>
-            <Ionicons name="search-outline" size={20} color="#FFFFFF" />
-          </View>
-          <Text style={styles.quickActionTitle} numberOfLines={1}>
-            {mode === 'en' ? en('quickActionTrack') : ta('quickActionTrack')}
-          </Text>
-          {mode === 'both' && (
-            <Text style={styles.quickActionSub} numberOfLines={1}>
-              {en('quickActionTrack')}
-            </Text>
-          )}
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[styles.quickActionCard, styles.quickActionCall]}
-          activeOpacity={0.85}
-          onPress={() => void openPhoneCall()}
-        >
-          <View style={[styles.quickActionIcon, { backgroundColor: Colors.headerBg }]}>
-            <Ionicons name="call-outline" size={19} color="#FFFFFF" />
-          </View>
-          <Text style={styles.quickActionTitle} numberOfLines={1}>
-            {mode === 'en' ? en('quickActionCall') : ta('quickActionCall')}
-          </Text>
-          {mode === 'both' && (
-            <Text style={styles.quickActionSub} numberOfLines={1}>
-              {en('quickActionCall')}
-            </Text>
-          )}
-        </TouchableOpacity>
-      </View>
-
-      {/* Search bar */}
+      {/* Search Bar (always visible — searching shows matching services across all categories) */}
       <View style={styles.searchBox}>
         <Ionicons name="search" size={18} color={Colors.textMuted} />
         <TextInput
@@ -203,76 +235,181 @@ export function ServicesScreen() {
           clearButtonMode="while-editing"
         />
         {searchQuery.length > 0 && (
-          <TouchableOpacity onPress={() => setSearchQuery('')}>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={t('clearSearch')}
+            onPress={() => setSearchQuery('')}
+          >
             <Ionicons name="close-circle" size={18} color={Colors.textSubtle} />
           </TouchableOpacity>
         )}
       </View>
 
-      {/* Category chips */}
-      {categories.length > 1 && (
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.chipsRow}
-        >
-          <TouchableOpacity
-            onPress={() => setSelectedCategory('__ALL__')}
-            style={[
-              styles.chip,
-              selectedCategory === '__ALL__' && styles.chipActive,
-            ]}
-          >
-            <Text
-              style={[
-                styles.chipText,
-                selectedCategory === '__ALL__' && styles.chipTextActive,
-              ]}
-            >
-              {t('allCategories')} ({services.length})
-            </Text>
-          </TouchableOpacity>
-          {categories.map((cat) => {
-            const active = selectedCategory === cat;
-            return (
-              <TouchableOpacity
-                key={cat}
-                onPress={() => setSelectedCategory(cat)}
-                style={[styles.chip, active && styles.chipActive]}
-              >
-                <Text
-                  style={[styles.chipText, active && styles.chipTextActive]}
-                  numberOfLines={1}
-                >
-                  {buildShortCategoryLabel(cat)}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
-      )}
-
-      {/* Offline / cache status bar */}
-      {isOfflineCached ? (
+      {/* Offline Banner */}
+      {isOfflineCached && (
         <View style={styles.offlineBanner}>
           <Ionicons name="cloud-offline-outline" size={16} color={Colors.warningDark} />
           <Text style={styles.offlineText}>{t('offlineCachedBanner')}</Text>
         </View>
-      ) : lastUpdated ? (
+      )}
+
+      {/* Categories view heading */}
+      {!showingServices && (
+        <View style={styles.viewTitleRow}>
+          <View style={styles.viewTitleCol}>
+            <Text style={styles.viewKicker}>
+              {mode === 'ta' ? 'வகைகள்' : 'CATEGORIES'}
+            </Text>
+            <Text style={styles.viewTitle}>
+              {mode === 'en'
+                ? 'Choose a Category'
+                : mode === 'ta'
+                  ? 'சேவை வகையைத் தேர்ந்தெடுக்கவும்'
+                  : 'சேவை வகைகள் / Categories'}
+            </Text>
+          </View>
+          <View style={styles.countPill}>
+            <Text style={styles.countPillText}>
+              {categoryGroups.length}
+            </Text>
+          </View>
+        </View>
+      )}
+
+      {/* Back to Categories header when inside a selected category */}
+      {!isSearching && selectedCategory !== null && (
+        <View style={styles.backHeaderWrap}>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Back to Categories"
+            onPress={() => setSelectedCategory(null)}
+            activeOpacity={0.82}
+            style={styles.backBtn}
+          >
+            <Ionicons name="arrow-back" size={17} color={Colors.indigoText} />
+            <Text style={styles.backBtnText}>
+              {mode === 'en'
+                ? 'Back to Categories'
+                : mode === 'ta'
+                  ? 'வகைகளுக்கு திரும்பு'
+                  : 'வகைகளுக்கு திரும்பு / Back to Categories'}
+            </Text>
+          </TouchableOpacity>
+
+          <View style={styles.selectedCatBanner}>
+            <View style={styles.selectedCatTextCol}>
+              {selectedCategoryPair?.ta ? (
+                <>
+                  <Text style={styles.selectedCatTitle}>{selectedCategoryPair.ta}</Text>
+                  <Text style={styles.selectedCatSub}>{selectedCategoryPair.en}</Text>
+                </>
+              ) : (
+                <Text style={styles.selectedCatTitle}>{selectedCategory}</Text>
+              )}
+            </View>
+            <View style={styles.selectedCatCount}>
+              <Text style={styles.selectedCatCountText}>
+                {filteredServices.length}
+              </Text>
+            </View>
+          </View>
+        </View>
+      )}
+
+      {/* Search result count bar */}
+      {isSearching && (
         <View style={styles.metaRow}>
           <Text style={styles.metaText}>
-            {filteredServices.length} / {services.length} services
+            {filteredServices.length}{' '}
+            {filteredServices.length === 1 ? 'result' : 'results'} across all categories
+          </Text>
+          {selectedCategory !== null && (
+            <TouchableOpacity onPress={() => setSearchQuery('')}>
+              <Text style={styles.metaAction}>{t('clearSearch')}</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+      )}
+
+      {/* Updated timestamp when viewing categories */}
+      {!showingServices && !isOfflineCached && lastUpdated && (
+        <View style={styles.metaRow}>
+          <Text style={styles.metaText}>
+            {services.length} {mode === 'ta' ? 'சேவைகள்' : 'services'}
           </Text>
           <Text style={styles.metaText}>
             {t('updatedAtPrefix')} {formatShortTime(lastUpdated)}
           </Text>
         </View>
-      ) : null}
+      )}
     </View>
   );
 
+  const renderCategoryCard = ({ item }: { item: CategoryGroup }) => {
+    const labelPair = splitBilingualLabel(item.rawName);
+    return (
+      <TouchableOpacity
+        accessibilityRole="button"
+        activeOpacity={0.85}
+        onPress={() => setSelectedCategory(item.rawName)}
+        style={styles.categoryCard}
+      >
+        <View style={styles.categoryCardTop}>
+          <View
+            style={[
+              styles.categoryIconBox,
+              { backgroundColor: item.accentBg, borderColor: item.accentBorder },
+            ]}
+          >
+            <Ionicons name={item.icon} size={22} color={item.accentColor} />
+          </View>
+          <View
+            style={[
+              styles.categoryCountBadge,
+              { backgroundColor: item.accentBg, borderColor: item.accentBorder },
+            ]}
+          >
+            <Text style={[styles.categoryCountText, { color: item.accentColor }]}>
+              {item.count}
+            </Text>
+          </View>
+        </View>
+
+        <View style={styles.categoryTextBlock}>
+          {labelPair.ta ? (
+            <>
+              <Text style={styles.categoryTitleTa} numberOfLines={2}>
+                {labelPair.ta}
+              </Text>
+              <Text style={styles.categoryTitleEn} numberOfLines={2}>
+                {labelPair.en}
+              </Text>
+            </>
+          ) : (
+            <Text style={styles.categoryTitleTa} numberOfLines={3}>
+              {item.rawName}
+            </Text>
+          )}
+        </View>
+
+        <View style={styles.categoryFooter}>
+          <Text style={styles.categoryFooterText}>
+            {item.count}{' '}
+            {mode === 'ta'
+              ? 'சேவைகள்'
+              : item.count === 1
+                ? 'service'
+                : 'services'}
+          </Text>
+          <Ionicons name="chevron-forward" size={15} color={Colors.textSubtle} />
+        </View>
+      </TouchableOpacity>
+    );
+  };
+
   const renderServiceCard = ({ item }: { item: ServiceItem }) => {
     const docCount = item.documents?.length ?? 0;
+    const titlePair = splitBilingualLabel(item.title);
     return (
       <TouchableOpacity
         style={styles.card}
@@ -288,9 +425,20 @@ export function ServicesScreen() {
           </View>
         </View>
 
-        <Text style={styles.cardTitle} numberOfLines={2}>
-          {item.title}
-        </Text>
+        {titlePair.ta ? (
+          <>
+            <Text style={styles.cardTitle} numberOfLines={2}>
+              {titlePair.ta}
+            </Text>
+            <Text style={styles.cardTitleEn} numberOfLines={1}>
+              {titlePair.en}
+            </Text>
+          </>
+        ) : (
+          <Text style={styles.cardTitle} numberOfLines={2}>
+            {item.title}
+          </Text>
+        )}
 
         {item.short_description ? (
           <Text style={styles.cardDesc} numberOfLines={2}>
@@ -321,7 +469,7 @@ export function ServicesScreen() {
     <View style={styles.screen}>
       <AppHeader
         title={t('appName')}
-        subtitle={t('appTagline')}
+        subtitle={t('servicesHeaderSub')}
         showBrand
       />
 
@@ -346,12 +494,39 @@ export function ServicesScreen() {
             <Text style={styles.retryText}>{t('retry')}</Text>
           </TouchableOpacity>
         </View>
+      ) : !showingServices ? (
+        <FlatList
+          key="categories-grid"
+          data={categoryGroups}
+          numColumns={2}
+          keyExtractor={(item) => item.rawName}
+          renderItem={renderCategoryCard}
+          columnWrapperStyle={styles.categoryRow}
+          ListHeaderComponent={renderSharedHeader}
+          ListEmptyComponent={
+            <View style={styles.emptyBox}>
+              <Ionicons name="folder-open-outline" size={38} color={Colors.textSubtle} />
+              <Text style={styles.emptyText}>{t('noServicesFound')}</Text>
+            </View>
+          }
+          contentContainerStyle={styles.listContent}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => void loadFromNetwork(true)}
+              colors={[Colors.primary]}
+              tintColor={Colors.primary}
+            />
+          }
+          showsVerticalScrollIndicator={false}
+        />
       ) : (
         <FlatList
+          key="services-list"
           data={filteredServices}
           keyExtractor={(item) => item.id}
           renderItem={renderServiceCard}
-          ListHeaderComponent={renderHeader}
+          ListHeaderComponent={renderSharedHeader}
           ListEmptyComponent={
             <View style={styles.emptyBox}>
               <Ionicons name="search-outline" size={38} color={Colors.textSubtle} />
@@ -360,7 +535,7 @@ export function ServicesScreen() {
                 style={styles.clearBtn}
                 onPress={() => {
                   setSearchQuery('');
-                  setSelectedCategory('__ALL__');
+                  setSelectedCategory(null);
                 }}
               >
                 <Text style={styles.clearBtnText}>{t('clearSearch')}</Text>
@@ -399,54 +574,8 @@ const styles = StyleSheet.create({
   },
   listHeader: {
     paddingTop: Spacing.lg,
-    paddingBottom: Spacing.sm,
+    paddingBottom: Spacing.md,
     gap: Spacing.md,
-  },
-  quickActionsRow: {
-    flexDirection: 'row',
-    gap: Spacing.sm,
-  },
-  quickActionCard: {
-    flex: 1,
-    backgroundColor: Colors.surface,
-    borderRadius: Radius.lg,
-    padding: Spacing.md,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: Colors.border,
-    ...Shadow.subtle,
-  },
-  quickActionPrint: {
-    borderColor: Colors.primaryBorder,
-    backgroundColor: '#F5F7FF',
-  },
-  quickActionTrack: {
-    borderColor: Colors.successBorder,
-    backgroundColor: '#F2FCF7',
-  },
-  quickActionCall: {
-    borderColor: Colors.border,
-  },
-  quickActionIcon: {
-    width: 38,
-    height: 38,
-    borderRadius: Radius.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: Spacing.sm,
-  },
-  quickActionTitle: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: Colors.text,
-    textAlign: 'center',
-  },
-  quickActionSub: {
-    fontSize: 10,
-    fontWeight: '600',
-    color: Colors.textMuted,
-    marginTop: 1,
-    textAlign: 'center',
   },
   searchBox: {
     flexDirection: 'row',
@@ -466,31 +595,6 @@ const styles = StyleSheet.create({
     color: Colors.text,
     paddingVertical: 0,
   },
-  chipsRow: {
-    gap: Spacing.sm,
-    paddingVertical: 2,
-  },
-  chip: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: Radius.full,
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    maxWidth: 220,
-  },
-  chipActive: {
-    backgroundColor: Colors.primary,
-    borderColor: Colors.primary,
-  },
-  chipText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: Colors.textSecondary,
-  },
-  chipTextActive: {
-    color: '#FFFFFF',
-  },
   offlineBanner: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -508,9 +612,45 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: Colors.warningDark,
   },
+  viewTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.sm,
+    paddingHorizontal: 2,
+  },
+  viewTitleCol: {
+    flex: 1,
+  },
+  viewKicker: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    letterSpacing: 0.7,
+    color: Colors.orange,
+  },
+  viewTitle: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: Colors.text,
+    marginTop: 1,
+  },
+  countPill: {
+    backgroundColor: Colors.primaryLight,
+    borderWidth: 1,
+    borderColor: Colors.primaryBorder,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: Radius.full,
+  },
+  countPillText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: Colors.indigoText,
+  },
   metaRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    alignItems: 'center',
     paddingHorizontal: 2,
   },
   metaText: {
@@ -518,6 +658,152 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: Colors.textMuted,
   },
+  metaAction: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: Colors.primary,
+  },
+
+  /* Category Grid */
+  categoryRow: {
+    gap: Spacing.sm + 2,
+    marginBottom: Spacing.sm + 2,
+  },
+  categoryCard: {
+    flex: 1,
+    minHeight: 146,
+    backgroundColor: Colors.surface,
+    borderRadius: Radius.lg,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    padding: Spacing.md + 2,
+    justifyContent: 'space-between',
+    gap: Spacing.sm,
+    ...Shadow.card,
+  },
+  categoryCardTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.xs,
+  },
+  categoryIconBox: {
+    width: 42,
+    height: 42,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  categoryCountBadge: {
+    minWidth: 26,
+    height: 24,
+    paddingHorizontal: 8,
+    borderRadius: Radius.full,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  categoryCountText: {
+    fontSize: 11.5,
+    fontWeight: '800',
+  },
+  categoryTextBlock: {
+    flex: 1,
+    justifyContent: 'center',
+  },
+  categoryTitleTa: {
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: Colors.text,
+    lineHeight: 19,
+  },
+  categoryTitleEn: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: Colors.textSecondary,
+    lineHeight: 16,
+    marginTop: 2,
+  },
+  categoryFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingTop: Spacing.xs + 2,
+    borderTopWidth: 1,
+    borderTopColor: Colors.surfaceAlt,
+  },
+  categoryFooterText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: Colors.textMuted,
+  },
+
+  /* Selected Category Header */
+  backHeaderWrap: {
+    gap: Spacing.sm + 2,
+  },
+  backBtn: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: Colors.primaryLight,
+    borderWidth: 1,
+    borderColor: Colors.primaryBorder,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: Radius.full,
+  },
+  backBtnText: {
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: Colors.indigoText,
+  },
+  selectedCatBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.sm,
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.orangeBorder,
+    borderLeftWidth: 4,
+    borderLeftColor: Colors.orange,
+    borderRadius: Radius.md,
+    paddingHorizontal: Spacing.md + 2,
+    paddingVertical: Spacing.md,
+    ...Shadow.subtle,
+  },
+  selectedCatTextCol: {
+    flex: 1,
+  },
+  selectedCatTitle: {
+    fontSize: 15.5,
+    fontWeight: '800',
+    color: Colors.text,
+  },
+  selectedCatSub: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: Colors.textSecondary,
+    marginTop: 2,
+  },
+  selectedCatCount: {
+    backgroundColor: Colors.orangeLight,
+    borderWidth: 1,
+    borderColor: Colors.orangeBorder,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: Radius.full,
+  },
+  selectedCatCountText: {
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: Colors.orangeDark,
+  },
+
+  /* Service Cards */
   card: {
     backgroundColor: Colors.surface,
     borderRadius: Radius.lg,
@@ -559,6 +845,12 @@ const styles = StyleSheet.create({
     color: Colors.text,
     lineHeight: 22,
   },
+  cardTitleEn: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: Colors.textSecondary,
+    marginTop: 2,
+  },
   cardDesc: {
     fontSize: 12.5,
     color: Colors.textSecondary,
@@ -586,6 +878,8 @@ const styles = StyleSheet.create({
     color: Colors.textMuted,
     fontWeight: '600',
   },
+
+  /* States */
   centered: {
     flex: 1,
     alignItems: 'center',

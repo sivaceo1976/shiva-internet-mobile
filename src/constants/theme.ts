@@ -1,9 +1,29 @@
 export const Colors = {
-  // Brand palette matching shivainternet.com (#4f46e5 indigo + #0f172a slate)
+  // Brand palette matching PWA (siva-internet: #4f46e5 indigo, #061834 navy hero, #ea580c orange, #16a34a green)
   primary: '#4F46E5',
   primaryDark: '#3730A3',
   primaryLight: '#EEF2FF',
   primaryBorder: '#C7D2FE',
+  indigoDeep: '#1E1B4B',
+  indigoText: '#4338CA',
+  violet: '#7C3AED',
+
+  heroBg: '#061834',
+  heroBgMid: '#0A254D',
+  heroBgDeep: '#081A36',
+  heroAccentSky: '#7DD3FC',
+
+  orange: '#EA580C',
+  orangeDark: '#C2410C',
+  orangeLight: '#FFF7ED',
+  orangeBorder: '#FED7AA',
+  orangeSub: '#FFEDD5',
+
+  blue: '#2563EB',
+  sky: '#0EA5E9',
+  teal: '#0D9488',
+  emerald: '#059669',
+  emeraldDark: '#047857',
 
   headerBg: '#0F172A',
   headerText: '#FFFFFF',
@@ -30,6 +50,11 @@ export const Colors = {
   warningDark: '#92400E',
   warningBg: '#FFFBEB',
   warningBorder: '#FDE68A',
+  amberBright: '#FBBF24',
+
+  roseBg: '#FFE4E6',
+  roseText: '#9F1239',
+  roseBorder: '#FECDD3',
 
   error: '#DC2626',
   errorDark: '#991B1B',
@@ -41,6 +66,7 @@ export const Colors = {
   infoBorder: '#BFDBFE',
 
   whatsapp: '#16A34A',
+  whatsappDark: '#15803D',
   whatsappBg: '#F0FDF4',
   whatsappBorder: '#BBF7D0',
 } as const;

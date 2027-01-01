@@ -1,4 +1,5 @@
-import { Linking } from 'react-native';
+import { Alert, Linking } from 'react-native';
+import * as WebBrowser from 'expo-web-browser';
 import { PRINT_LIMITS, SHOP_INFO } from '../constants/config';
 
 export function formatInr(amount?: number | null): string {
@@ -106,15 +107,88 @@ export function buildShortCategoryLabel(category: string): string {
   return cleaned.length > 26 ? `${cleaned.slice(0, 24)}…` : cleaned;
 }
 
-export async function openWhatsApp(message: string): Promise<void> {
-  const url = `https://wa.me/${SHOP_INFO.whatsappNumber}?text=${encodeURIComponent(message)}`;
+export async function openWhatsApp(message: string, whatsappNumber?: string): Promise<void> {
+  const digits = (whatsappNumber || SHOP_INFO.whatsappNumber).replace(/\D/g, '');
+  const normalized = digits.length === 10 ? `91${digits}` : digits || SHOP_INFO.whatsappNumber;
+  const url = `https://wa.me/${normalized}?text=${encodeURIComponent(message)}`;
   const canOpen = await Linking.canOpenURL(url);
   if (canOpen) {
     await Linking.openURL(url);
   }
 }
 
-export async function openPhoneCall(): Promise<void> {
-  const url = `tel:${SHOP_INFO.phone}`;
-  await Linking.openURL(url);
+export async function openPhoneCall(phone?: string): Promise<void> {
+  const number = (phone || SHOP_INFO.phone).replace(/\s+/g, '');
+  await Linking.openURL(`tel:${number}`);
+}
+
+export async function openExternalUrl(url: string): Promise<void> {
+  try {
+    await WebBrowser.openBrowserAsync(url, {
+      toolbarColor: '#061834',
+      controlsColor: '#FFFFFF',
+      showTitle: true,
+    });
+  } catch {
+    await Linking.openURL(url);
+  }
+}
+
+export async function openUpiPayment(upiId?: string, payeeName?: string): Promise<void> {
+  const id = (upiId || SHOP_INFO.upiId).trim();
+  const pn = encodeURIComponent((payeeName || SHOP_INFO.upiPayeeName).trim());
+  const uri = `upi://pay?pa=${encodeURIComponent(id)}&pn=${pn}&cu=INR`;
+  try {
+    const supported = await Linking.canOpenURL(uri);
+    if (!supported) {
+      Alert.alert(
+        'UPI App Not Found',
+        `Please open GPay, PhonePe, or Paytm and pay to UPI ID: ${id}`,
+      );
+      return;
+    }
+    await Linking.openURL(uri);
+  } catch {
+    Alert.alert(
+      'Could Not Open UPI App',
+      `Please open GPay, PhonePe, or Paytm and pay to UPI ID: ${id}`,
+    );
+  }
+}
+
+const TAMIL_REGEX = /[\u0B80-\u0BFF]/;
+const LATIN_REGEX = /[A-Za-z]/;
+
+export function splitBilingualLabel(raw: string): { ta: string | null; en: string } {
+  const trimmed = raw.trim();
+  if (!trimmed) return { ta: null, en: '' };
+
+  const separators = [' — ', ' – ', ' | ', ' / ', ' - '];
+  for (const sep of separators) {
+    if (!trimmed.includes(sep)) continue;
+    const parts = trimmed.split(sep);
+    if (parts.length !== 2) continue;
+    const a = parts[0].trim();
+    const b = parts[1].trim();
+    if (TAMIL_REGEX.test(a) && !TAMIL_REGEX.test(b) && LATIN_REGEX.test(b)) {
+      return { ta: a, en: b };
+    }
+    if (!TAMIL_REGEX.test(a) && TAMIL_REGEX.test(b) && LATIN_REGEX.test(a)) {
+      return { ta: b, en: a };
+    }
+  }
+
+  return { ta: null, en: trimmed };
+}
+
+export function resolveQrUrl(rawUrl?: string | null): string | null {
+  const trimmed = (rawUrl || '').trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith('http://') || trimmed.startsWith('https://') || trimmed.startsWith('data:')) {
+    return trimmed;
+  }
+  if (trimmed.startsWith('/')) {
+    return `${SHOP_INFO.websiteUrl}${trimmed}`;
+  }
+  return trimmed;
 }

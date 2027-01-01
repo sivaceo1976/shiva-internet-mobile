@@ -11,9 +11,40 @@ export const STRINGS = {
   appTagline: { ta: 'இ-சேவை மையம் (From 2005)', en: 'e-Sevai Center (From 2005)' },
 
   // Tabs
+  tabHome: { ta: 'முகப்பு', en: 'Home' },
   tabServices: { ta: 'சேவைகள்', en: 'Services' },
-  tabQuickPrint: { ta: 'விரைவு பிரிண்ட்', en: 'Quick Print' },
-  tabTrack: { ta: 'டிராக்', en: 'Track Order' },
+  tabQuickPrint: { ta: 'பிரிண்ட்', en: 'Print' },
+  tabTrack: { ta: 'டிராக்', en: 'Track' },
+  tabContact: { ta: 'தொடர்பு', en: 'Contact' },
+
+  // Home screen (PWA match)
+  heroOnlineServicesTa: { ta: 'ஆன்லைன் சர்வீசஸ்', en: 'Apply Online' },
+  heroOnlineServicesSub: { ta: 'Apply Online', en: 'e-Sevai, PAN, Ration & Certificates' },
+  heroQuickUploadTa: { ta: 'ஆவணம் மட்டும் அனுப்ப', en: 'Quick Document Print' },
+  heroQuickUploadSub: { ta: 'Quick Print / Upload', en: 'Share from WhatsApp or pick PDF/Photo' },
+  heroTrackPill: { ta: 'ஆர்டர் டிராக்', en: 'Track Order' },
+  heroTravelsPill: { ta: 'டிராவல்ஸ்', en: 'Travels' },
+  shortcutPhotoTitle: { ta: 'பாஸ்போர்ட் போட்டோ', en: 'Passport Photo' },
+  shortcutPhotoSub: { ta: 'Photo & Print', en: 'Passport, A5 & A4' },
+  shortcutTravelsTitle: { ta: 'டிராவல் புக்கிங்', en: 'Travels Booking' },
+  shortcutTravelsSub: { ta: 'Travels Booking', en: 'Auto, Car & Tempo' },
+  payNowTitle: { ta: 'பணம் செலுத்த (Pay Now)', en: 'Pay Now (UPI / QR)' },
+  payNowSub: { ta: 'UPI / QR Code மூலம் கட்டணம் செலுத்த', en: 'GPay / PhonePe / Paytm' },
+  payWithUpiApp: {
+    ta: 'UPI ஆப் மூலம் அனுப்ப (GPay / PhonePe)',
+    en: 'Pay with UPI App (GPay / PhonePe)',
+  },
+  shareUpiId: { ta: 'நகலெடு / பகிர்', en: 'Share / Copy' },
+  needHelpHeading: { ta: 'உதவி தேவையா?', en: 'Need Help?' },
+  callBilingual: { ta: 'Call / அழைக்க', en: 'Call' },
+  liveNotices: { ta: 'முக்கிய அறிவிப்புகள்', en: 'Live Notices' },
+  popularServices: { ta: 'பரவலான சேவைகள்', en: 'Popular Services' },
+  viewAll: { ta: 'அனைத்தும்', en: 'View All' },
+  applyNowShort: { ta: 'விண்ணப்பி', en: 'Apply' },
+  directSupport: { ta: 'நேரடி உதவி', en: 'Direct Support' },
+  chatOnWhatsApp: { ta: 'WhatsApp-ல் பேச', en: 'Chat on WhatsApp' },
+  openToday: { ta: 'இன்று திறந்துள்ளது', en: 'Open Today' },
+  trustedSince: { ta: 'நம்பகமான சேவை • 2005 முதல்', en: 'Trusted Service Since 2005' },
 
   // Home / Services screen
   servicesHeaderSub: {

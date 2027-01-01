@@ -2,9 +2,11 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { STORAGE_KEYS } from '../constants/config';
 import { LanguageMode } from '../i18n/translations';
 import {
+  BulletinItem,
   CachedServicesPayload,
   RecentTrackEntry,
   ServiceItem,
+  ShopSettings,
 } from '../types/api';
 
 export async function loadCachedServices(): Promise<CachedServicesPayload | null> {
@@ -73,5 +75,44 @@ export async function saveRecentTrack(entry: RecentTrackEntry): Promise<RecentTr
     return updated;
   } catch {
     return [entry];
+  }
+}
+
+export async function loadCachedShopSettings(): Promise<ShopSettings | null> {
+  try {
+    const raw = await AsyncStorage.getItem(STORAGE_KEYS.shopCache);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as ShopSettings;
+    if (!parsed?.shop_name) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveCachedShopSettings(settings: ShopSettings): Promise<void> {
+  try {
+    await AsyncStorage.setItem(STORAGE_KEYS.shopCache, JSON.stringify(settings));
+  } catch {
+    // Ignore storage write errors.
+  }
+}
+
+export async function loadCachedBulletins(): Promise<BulletinItem[]> {
+  try {
+    const raw = await AsyncStorage.getItem(STORAGE_KEYS.bulletinsCache);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as BulletinItem[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function saveCachedBulletins(bulletins: BulletinItem[]): Promise<void> {
+  try {
+    await AsyncStorage.setItem(STORAGE_KEYS.bulletinsCache, JSON.stringify(bulletins));
+  } catch {
+    // Ignore storage write errors.
   }
 }
