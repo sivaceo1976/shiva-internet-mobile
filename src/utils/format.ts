@@ -111,9 +111,13 @@ export async function openWhatsApp(message: string, whatsappNumber?: string): Pr
   const digits = (whatsappNumber || SHOP_INFO.whatsappNumber).replace(/\D/g, '');
   const normalized = digits.length === 10 ? `91${digits}` : digits || SHOP_INFO.whatsappNumber;
   const url = `https://wa.me/${normalized}?text=${encodeURIComponent(message)}`;
-  const canOpen = await Linking.canOpenURL(url);
-  if (canOpen) {
+  try {
     await Linking.openURL(url);
+  } catch {
+    Alert.alert(
+      'Could Not Open WhatsApp',
+      `Please open WhatsApp and message +${normalized}.`,
+    );
   }
 }
 
@@ -137,15 +141,16 @@ export async function openExternalUrl(url: string): Promise<void> {
 export async function openUpiPayment(upiId?: string, payeeName?: string): Promise<void> {
   const id = (upiId || SHOP_INFO.upiId).replace(/\s+/g, '') || SHOP_INFO.upiId;
   const encodedPa = encodeURIComponent(id).replace(/%40/gi, '@');
-  const pn = encodeURIComponent((payeeName || SHOP_INFO.upiPayeeName).trim());
+  const normalizedPn = (payeeName || SHOP_INFO.upiPayeeName).trim().replace(/\s+/g, ' ');
+  const pn = encodeURIComponent(normalizedPn);
   const upiUrl = `upi://pay?pa=${encodedPa}&pn=${pn}&cu=INR`;
 
   try {
     await Linking.openURL(upiUrl);
-  } catch {
+  } catch (err) {
     Alert.alert(
       'No UPI App Opened',
-      `No UPI app opened. Please scan the QR code or copy the UPI ID (${id}).`,
+      `No UPI app opened. Please scan the QR code or copy the UPI ID (${id}). (${String(err)})`,
     );
   }
 }
