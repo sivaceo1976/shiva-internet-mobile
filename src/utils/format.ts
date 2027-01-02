@@ -135,23 +135,17 @@ export async function openExternalUrl(url: string): Promise<void> {
 }
 
 export async function openUpiPayment(upiId?: string, payeeName?: string): Promise<void> {
-  const id = (upiId || SHOP_INFO.upiId).trim();
+  const id = (upiId || SHOP_INFO.upiId).replace(/\s+/g, '') || SHOP_INFO.upiId;
+  const encodedPa = encodeURIComponent(id).replace(/%40/gi, '@');
   const pn = encodeURIComponent((payeeName || SHOP_INFO.upiPayeeName).trim());
-  const uri = `upi://pay?pa=${encodeURIComponent(id)}&pn=${pn}&cu=INR`;
+  const upiUrl = `upi://pay?pa=${encodedPa}&pn=${pn}&cu=INR`;
+
   try {
-    const supported = await Linking.canOpenURL(uri);
-    if (!supported) {
-      Alert.alert(
-        'UPI App Not Found',
-        `Please open GPay, PhonePe, or Paytm and pay to UPI ID: ${id}`,
-      );
-      return;
-    }
-    await Linking.openURL(uri);
+    await Linking.openURL(upiUrl);
   } catch {
     Alert.alert(
-      'Could Not Open UPI App',
-      `Please open GPay, PhonePe, or Paytm and pay to UPI ID: ${id}`,
+      'No UPI App Opened',
+      `No UPI app opened. Please scan the QR code or copy the UPI ID (${id}).`,
     );
   }
 }
